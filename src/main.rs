@@ -72,8 +72,14 @@ pub fn main() {
         health.set_maintenance_mode(true);
     }
 
+    let feature_flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+
     let main_window = MainWindow::new().unwrap();
     main_window.set_diag_maintenance_mode(maintenance_mode);
+    main_window.set_feature_space_enabled(feature_flags.space);
+    main_window.set_feature_games_enabled(feature_flags.games);
+    main_window.set_feature_cat_enabled(feature_flags.cat);
+    main_window.set_feature_member_enabled(feature_flags.member);
 
     // Enable fullscreen mode for kiosk deployment
     main_window.window().set_fullscreen(true);
@@ -113,6 +119,72 @@ pub fn main() {
     health_handler::init(&main_window, health, &config, skip_acceptors);
 
     main_window.run().unwrap();
+}
+
+const DEFAULT_FEATURE_FLAGS_PATH: &str = "data/feature_flags.json";
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct FeatureFlags {
+    #[serde(default = "default_true")]
+    space: bool,
+    #[serde(default = "default_true")]
+    games: bool,
+    #[serde(default = "default_true")]
+    cat: bool,
+    #[serde(default)]
+    member: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            space: true,
+            games: true,
+            cat: true,
+            member: false,
+        }
+    }
+}
+
+impl FeatureFlags {
+    fn load(path: &Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(contents) => match serde_json::from_str(&contents) {
+                Ok(flags) => flags,
+                Err(e) => {
+                    warn!("Failed to parse {}: {}; using defaults", path.display(), e);
+                    Self::default()
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => {
+                warn!("Failed to read {}: {}; using defaults", path.display(), e);
+                Self::default()
+            }
+        }
+    }
+
+    fn save(&self, path: &Path) {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            error!("Failed to create {}: {}", parent.display(), e);
+            return;
+        }
+        match serde_json::to_string_pretty(self) {
+            Ok(json) => {
+                if let Err(e) = std::fs::write(path, json) {
+                    error!("Failed to write {}: {}", path.display(), e);
+                }
+            }
+            Err(e) => error!("Failed to serialize feature flags: {}", e),
+        }
+    }
 }
 
 mod bill_acceptor {
@@ -1352,6 +1424,9 @@ mod diagnostics_handler {
                 "🛠️ Diagnostics: feature 'Space controls' {}",
                 if enabled { "enabled" } else { "disabled" }
             );
+            let mut flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+            flags.space = enabled;
+            flags.save(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
         });
 
         app.on_diag_toggle_feature_games(move |enabled| {
@@ -1359,6 +1434,9 @@ mod diagnostics_handler {
                 "🛠️ Diagnostics: feature 'Play games' {}",
                 if enabled { "enabled" } else { "disabled" }
             );
+            let mut flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+            flags.games = enabled;
+            flags.save(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
         });
 
         app.on_diag_toggle_feature_cat(move |enabled| {
@@ -1366,6 +1444,9 @@ mod diagnostics_handler {
                 "🛠️ Diagnostics: feature 'Print-a-cat' {}",
                 if enabled { "enabled" } else { "disabled" }
             );
+            let mut flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+            flags.cat = enabled;
+            flags.save(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
         });
 
         app.on_diag_toggle_feature_member(move |enabled| {
@@ -1373,6 +1454,9 @@ mod diagnostics_handler {
                 "🛠️ Diagnostics: feature 'Member controls' {}",
                 if enabled { "enabled" } else { "disabled" }
             );
+            let mut flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+            flags.member = enabled;
+            flags.save(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
         });
     }
 }
