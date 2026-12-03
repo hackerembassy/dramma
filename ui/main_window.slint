@@ -309,7 +309,8 @@ export component MainWindow inherits Window {
                 root.stop-accepting-money();  // disable bill acceptor
                 root.session-amount = 0;
                 root.session-username = "";
-                root.current-page = Page.Donate;
+                root.current-page = root.session-is-box ? Page.Main : Page.Donate;
+                root.session-is-box = false;
             }
 
             done-clicked(username, amount, print-receipt) => {

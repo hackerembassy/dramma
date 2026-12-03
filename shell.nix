@@ -4,6 +4,8 @@ pkgs.mkShell {
   buildInputs = with pkgs; [
     rustc
     cargo
+    clippy
+    rustfmt
     pkg-config
     patchelf
 

@@ -959,7 +959,10 @@ mod donation_handler {
                     window.set_diag_box_amount(state.amount);
                     window.set_session_is_box(false);
                     sound::play_yippee();
-                    info!("📦 Box pledge recorded: +{} AMD (total: {} AMD)", amount, state.amount);
+                    info!(
+                        "📦 Box pledge recorded: +{} AMD (total: {} AMD)",
+                        amount, state.amount
+                    );
                     return;
                 }
                 if let Some(ref token) = token {
@@ -1562,14 +1565,17 @@ mod box_payout {
             let _ = slint::spawn_local(async move {
                 match funds::fetch_open_funds(&tok).await {
                     Ok(funds_list) => {
-                        if let Some(fund) = funds_list.into_iter().find(|f| f.name.contains("Аренда")) {
+                        if let Some(fund) =
+                            funds_list.into_iter().find(|f| f.name.contains("Аренда"))
+                        {
                             match donation::send_donation(&tok, fund.id, &username, amount).await {
                                 Ok(_) => {
                                     info!(
                                         "📦 Monthly box payout sent: {} AMD from @{} to {}",
                                         amount, username, fund.name
                                     );
-                                    let mut updated = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
+                                    let mut updated =
+                                        BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
                                     updated.amount = 0;
                                     updated.last_payout_month = Some(month_key);
                                     updated.save(Path::new(DEFAULT_BOX_STATE_PATH));

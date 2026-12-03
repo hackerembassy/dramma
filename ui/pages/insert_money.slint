@@ -99,7 +99,7 @@ export component InsertMoney inherits Rectangle {
             horizontal-alignment: center;
         }
 
-        Text {
+        if !root.is-box-pledge: Text {
             text: "Donating to " + root.fundname;
             font-size: 20px;
             color: Palette.foreground;
