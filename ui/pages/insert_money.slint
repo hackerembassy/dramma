@@ -5,6 +5,7 @@ export component InsertMoney inherits Rectangle {
     in-out property <int> last-added-amount: 0;
     in property <string> username: "";
     in property <string> fundname: "";
+    in property <bool> is-box-pledge: false;
     in property <int> seconds-left: 180;  // countdown updated by Rust
 
     callback cancel-clicked();
@@ -91,7 +92,7 @@ export component InsertMoney inherits Rectangle {
         }
 
         Text {
-            text: "Donating as @" + root.username;
+            text: root.is-box-pledge ? "Pledging to Donation Box" : ("Donating as @" + root.username);
             font-size: 20px;
             color: Palette.foreground;
             opacity: 0.7;

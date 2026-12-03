@@ -73,6 +73,7 @@ pub fn main() {
     }
 
     let feature_flags = FeatureFlags::load(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
+    let box_state = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
 
     let main_window = MainWindow::new().unwrap();
     main_window.set_diag_maintenance_mode(maintenance_mode);
@@ -80,6 +81,8 @@ pub fn main() {
     main_window.set_feature_games_enabled(feature_flags.games);
     main_window.set_feature_cat_enabled(feature_flags.cat);
     main_window.set_feature_member_enabled(feature_flags.member);
+    main_window.set_diag_box_amount(box_state.amount);
+    main_window.set_diag_box_username(box_state.username.into());
 
     // Enable fullscreen mode for kiosk deployment
     main_window.window().set_fullscreen(true);
@@ -116,12 +119,62 @@ pub fn main() {
     );
     home_assistant_handler::init(&main_window, &config);
     game_handler::init(&main_window, &config, printer_tx);
+    box_payout::init(&main_window, &config);
     health_handler::init(&main_window, health, &config, skip_acceptors);
+    box_payout::init(&main_window, &config);
 
     main_window.run().unwrap();
 }
 
 const DEFAULT_FEATURE_FLAGS_PATH: &str = "data/feature_flags.json";
+const DEFAULT_BOX_STATE_PATH: &str = "data/box_state.json";
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+struct BoxState {
+    #[serde(default)]
+    amount: i32,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    last_payout_month: Option<String>,
+}
+
+impl BoxState {
+    fn load(path: &Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(contents) => match serde_json::from_str(&contents) {
+                Ok(state) => state,
+                Err(e) => {
+                    warn!("Failed to parse {}: {}; using defaults", path.display(), e);
+                    Self::default()
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => {
+                warn!("Failed to read {}: {}; using defaults", path.display(), e);
+                Self::default()
+            }
+        }
+    }
+
+    fn save(&self, path: &Path) {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            error!("Failed to create {}: {}", parent.display(), e);
+            return;
+        }
+        match serde_json::to_string_pretty(self) {
+            Ok(json) => {
+                if let Err(e) = std::fs::write(path, json) {
+                    error!("Failed to write {}: {}", path.display(), e);
+                }
+            }
+            Err(e) => error!("Failed to serialize box state: {}", e),
+        }
+    }
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct FeatureFlags {
@@ -897,6 +950,18 @@ mod donation_handler {
                 {
                     error!("Failed to send disable command to ccTalk coin acceptor on done click");
                 }
+                if let Some(window) = app_weak.upgrade()
+                    && window.get_session_is_box()
+                {
+                    let mut state = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
+                    state.amount += amount;
+                    state.save(Path::new(DEFAULT_BOX_STATE_PATH));
+                    window.set_diag_box_amount(state.amount);
+                    window.set_session_is_box(false);
+                    sound::play_yippee();
+                    info!("📦 Box pledge recorded: +{} AMD (total: {} AMD)", amount, state.amount);
+                    return;
+                }
                 if let Some(ref token) = token {
                     // Send donation asynchronously using slint::spawn_local
                     let token = token.clone();
@@ -1458,6 +1523,79 @@ mod diagnostics_handler {
             flags.member = enabled;
             flags.save(Path::new(DEFAULT_FEATURE_FLAGS_PATH));
         });
+
+        app.on_diag_box_username_changed(move |username| {
+            let mut state = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
+            state.username = username.to_string();
+            state.save(Path::new(DEFAULT_BOX_STATE_PATH));
+        });
+    }
+}
+
+mod box_payout {
+    use super::*;
+    use chrono::Datelike;
+
+    pub fn init(app: &MainWindow, config: &Config) {
+        let token = config.token.clone();
+        let weak = app.as_weak();
+        let check_and_payout = move || {
+            let Some(tok) = token.clone() else {
+                return;
+            };
+            let now = chrono::Local::now();
+            let tomorrow = now + chrono::Duration::days(1);
+            if tomorrow.month() == now.month() {
+                return;
+            }
+            let month_key = format!("{:04}-{:02}", now.year(), now.month());
+            let state = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
+            if state.amount <= 0
+                || state.username.trim().is_empty()
+                || state.last_payout_month.as_deref() == Some(month_key.as_str())
+            {
+                return;
+            }
+            let amount = state.amount;
+            let username = state.username.clone();
+            let weak_cb = weak.clone();
+            let _ = slint::spawn_local(async move {
+                match funds::fetch_open_funds(&tok).await {
+                    Ok(funds_list) => {
+                        if let Some(fund) = funds_list.into_iter().find(|f| f.name.contains("Аренда")) {
+                            match donation::send_donation(&tok, fund.id, &username, amount).await {
+                                Ok(_) => {
+                                    info!(
+                                        "📦 Monthly box payout sent: {} AMD from @{} to {}",
+                                        amount, username, fund.name
+                                    );
+                                    let mut updated = BoxState::load(Path::new(DEFAULT_BOX_STATE_PATH));
+                                    updated.amount = 0;
+                                    updated.last_payout_month = Some(month_key);
+                                    updated.save(Path::new(DEFAULT_BOX_STATE_PATH));
+                                    if let Some(window) = weak_cb.upgrade() {
+                                        window.set_diag_box_amount(0);
+                                    }
+                                }
+                                Err(e) => error!("📦 Monthly box payout failed: {}", e),
+                            }
+                        } else {
+                            warn!("📦 Monthly box payout: no open fund matching 'Аренда*' found");
+                        }
+                    }
+                    Err(e) => error!("📦 Monthly box payout: failed to fetch funds: {}", e),
+                }
+            });
+        };
+
+        check_and_payout();
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(3600),
+            check_and_payout,
+        );
+        std::mem::forget(timer);
     }
 }
 

@@ -106,6 +106,7 @@ component FeatureCard inherits Rectangle {
 // ─── Main page ────────────────────────────────────────────────────────────────
 export component Main inherits Rectangle {
     callback donate-clicked();
+    callback box-clicked();
     callback home-assistant-clicked();
     callback play-clicked();
     callback cat-clicked();
@@ -213,6 +214,15 @@ export component Main inherits Rectangle {
                     label: "Donate";
                     description: "Support Hacker Embassy directly.\nEvery coin counts!";
                     clicked => { root.donate-clicked(); }
+                }
+
+                FeatureCard {
+                    width: 564px;
+                    accent: Theme.accent-donate;
+                    icon: "📦";
+                    label: "Box";
+                    description: "Pledge to donation box after taking goods from Space.";
+                    clicked => { root.box-clicked(); }
                 }
             }
 

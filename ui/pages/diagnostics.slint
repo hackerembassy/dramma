@@ -1,4 +1,4 @@
-import { Button, Palette, ListView, Switch } from "std-widgets.slint";
+import { Button, Palette, ListView, Switch, LineEdit } from "std-widgets.slint";
 
 // level: 0 = neutral/grey · 1 = ok/green · 2 = warn/orange · 3 = error/red
 export struct LogEntry {
@@ -28,6 +28,10 @@ export component Diagnostics inherits Rectangle {
     callback toggle-feature-games(bool);
     callback toggle-feature-cat(bool);
     callback toggle-feature-member(bool);
+    callback box-username-changed(string);
+
+    in property <int> box-amount: 0;
+    in-out property <string> box-username: "";
 
 
     in-out property <[LogEntry]> log-lines: [];
@@ -460,6 +464,39 @@ export component Diagnostics inherits Rectangle {
                             inactivity-timer.running = true;
                             root.seconds-left = 120;
                             root.check-backend();
+                        }
+                    }
+                }
+                // Donation Box row
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 30px;
+                    Text {
+                        text: "Donation Box";
+                        font-size: 13px;
+                        color: Palette.foreground;
+                        opacity: 0.55;
+                        width: 130px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.box-amount + " ֏";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: #4caf50;
+                        width: 90px;
+                        vertical-alignment: center;
+                    }
+                    LineEdit {
+                        text <=> root.box-username;
+                        placeholder-text: "Rent donor username";
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        edited(text) => {
+                            inactivity-timer.running = false;
+                            inactivity-timer.running = true;
+                            root.seconds-left = 120;
+                            root.box-username-changed(text);
                         }
                     }
                 }
