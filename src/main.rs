@@ -38,6 +38,11 @@ pub fn main() {
 
     info!("Starting :3");
 
+    let skip_acceptors = std::env::args().any(|arg| arg == "--no-acceptors");
+    if skip_acceptors {
+        info!("⚠️  Acceptor checks disabled (--no-acceptors)");
+    }
+
     sound::init();
 
     // Load config
@@ -105,7 +110,7 @@ pub fn main() {
     );
     home_assistant_handler::init(&main_window, &config);
     game_handler::init(&main_window, &config, printer_tx);
-    health_handler::init(&main_window, health, &config);
+    health_handler::init(&main_window, health, &config, skip_acceptors);
 
     main_window.run().unwrap();
 }
@@ -1383,7 +1388,12 @@ mod health_handler {
     /// instantly regardless, since that check is separate from this one.
     const HA_ERROR_GRACE_PERIOD: Duration = Duration::from_secs(15);
 
-    pub fn init(app: &MainWindow, health: Health, config: &Config) {
+    pub fn init(app: &MainWindow, health: Health, config: &Config, skip_acceptors: bool) {
+        if skip_acceptors {
+            app.invoke_acceptor_health_changed(true);
+            return;
+        }
+
         // Drivers report independently of the UI so the Home Assistant sensor and
         // watchdog still detect failed or stalled workers.
         health.start_watchdog();
