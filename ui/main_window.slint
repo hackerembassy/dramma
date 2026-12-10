@@ -126,6 +126,10 @@ export component MainWindow inherits Window {
     callback diag-toggle-feature-games(bool);
     callback diag-toggle-feature-cat(bool);
     callback diag-toggle-feature-member(bool);
+    in-out property <bool> session-is-box: false;
+    in-out property <int> diag-box-amount: 0;
+    in-out property <string> diag-box-username: "";
+    callback diag-box-username-changed(string);
     callback diag-reset-bills();
     callback diag-reenumerate-coins();
     callback diag-play-sound();
@@ -213,6 +217,17 @@ export component MainWindow inherits Window {
                 root.current-page = Page.Donate;
             }
 
+            box-clicked => {
+                root.session-is-box = true;
+                root.session-username = "Box";
+                root.session-fund-name = "Donation Box";
+                root.session-amount = 0;
+                root.last-added-amount = 0;
+                root.start-accepting-money();
+                root.current-page = Page.InsertMoney;
+                root.enter-insert-money();
+            }
+
             home-assistant-clicked => {
                 root.show-home-assistant();
                 root.current-page = Page.HomeAssistant;
@@ -273,6 +288,7 @@ export component MainWindow inherits Window {
             current-amount: root.session-amount;
             username: root.session-username;
             fundname: root.session-fund-name;
+            is-box-pledge: root.session-is-box;
             seconds-left: root.inactivity-seconds-left;
 
             // Reset inactivity timer whenever a bill is accepted
@@ -293,7 +309,8 @@ export component MainWindow inherits Window {
                 root.stop-accepting-money();  // disable bill acceptor
                 root.session-amount = 0;
                 root.session-username = "";
-                root.current-page = Page.Donate;
+                root.current-page = root.session-is-box ? Page.Main : Page.Donate;
+                root.session-is-box = false;
             }
 
             done-clicked(username, amount, print-receipt) => {
@@ -393,6 +410,11 @@ export component MainWindow inherits Window {
             feature-games-enabled <=> root.feature-games-enabled;
             feature-cat-enabled <=> root.feature-cat-enabled;
             feature-member-enabled <=> root.feature-member-enabled;
+            box-amount: root.diag-box-amount;
+            box-username <=> root.diag-box-username;
+            box-username-changed(username) => {
+                root.diag-box-username-changed(username);
+            }
             back-clicked => { root.return-from-diagnostics(); }
             reset-bills => { root.diag-reset-bills(); }
             reenumerate-coins => { root.diag-reenumerate-coins(); }
